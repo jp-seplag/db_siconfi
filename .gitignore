@@ -9,3 +9,6 @@ __pycache__/
 *.pyc
 .venv/
 *.egg-info/
+
+# Documentos de referência (PDFs grandes; fonte pública)
+reports/

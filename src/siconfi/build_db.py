@@ -2,7 +2,7 @@
 
   raw_*     dado como veio da API (mais o arquivo de origem)
   stg_*     tipado, com `seq` (posição na resposta) e `dup_exata`
-  dim_ente  União + UFs
+  dim_*     ente, ente/ano, medida canônica (src/siconfi/marts.py)
   mart_*    tabelas analíticas
   val_*     validações (cobertura e chaves)
 
@@ -17,6 +17,7 @@ import argparse
 import duckdb
 
 from . import config
+from .marts import MARTS as MARTS_ANALITICOS, val_boletim
 
 
 def _raw(rel):
@@ -45,12 +46,6 @@ def _stg(rel):
     FROM raw_{rel}"""
 
 
-DIM_ENTE = """
-CREATE OR REPLACE TABLE dim_ente AS
-SELECT DISTINCT cod_ibge, uf, esfera, instituicao
-FROM stg_rreo WHERE co_poder = 'E'
-"""
-
 # Mês de referência das colunas móveis <MR>, <MR-1> ... <MR-11>.
 # RREO é bimestral (mês final = 2*periodo); RGF, quadrimestral (4*periodo).
 def _mart_mensal(rel, meses_por_periodo, anexo, cod_conta, nome):
@@ -75,27 +70,6 @@ def _mart_mensal(rel, meses_por_periodo, anexo, cod_conta, nome):
 
 MARTS = [
     _mart_mensal("rreo", 2, "RREO-Anexo 03", "ICMSLiquidoExcetoTransferenciasEFUNDEB", "mart_icms_mensal"),
-    """
-    CREATE OR REPLACE TABLE mart_rgf_pessoal AS
-    SELECT exercicio, periodo, cod_ibge, uf, esfera, co_poder, instituicao,
-           rotulo, coluna, cod_conta, conta, valor
-    FROM stg_rgf
-    WHERE anexo = 'RGF-Anexo 01'
-      AND cod_conta IN ('DespesaComPessoalTotal','ReceitaCorrenteLiquidaAjustada',
-          'ReceitaCorrenteLiquidaLimiteLegal','LimiteMaximoDespesaComPessoalTotal',
-          'LimitePrudencialDespesaComPessoalTotal','LimiteDeAlertaDespesaComPessoalTotal')
-      AND NOT regexp_matches(coluna, '^<MR')
-    """,
-    """
-    CREATE OR REPLACE TABLE mart_rgf_divida AS
-    SELECT exercicio, periodo, cod_ibge, uf, esfera, instituicao, rotulo,
-           coluna, cod_conta, conta, valor
-    FROM stg_rgf
-    WHERE anexo = 'RGF-Anexo 02' AND co_poder = 'E'
-      AND cod_conta IN ('DividaConsolidada','DeducoesDaDividaConsolidada',
-          'DividaConsolidadaLiquida','PercentualDaDCLSobreARCL','PercentualDaDCSobreARCL',
-          'LimiteDefinidoPorResolucaoDoSenadoFederal','LimiteDeAlerta')
-    """,
 ]
 
 VALIDACOES = [
@@ -120,15 +94,23 @@ VALIDACOES = [
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.parse_args(argv)
+    ap.add_argument("--so-marts", action="store_true",
+                    help="não recarrega raw/stg; reconstrói apenas dim/mart/val")
+    a = ap.parse_args(argv)
     config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(config.DB_PATH))
-    for rel in ("rreo", "rgf"):
-        con.execute(_raw(rel))
-        con.execute(_stg(rel))
-    con.execute(DIM_ENTE)
-    for s in MARTS + VALIDACOES:
+    if not a.so_marts:
+        for rel in ("rreo", "rgf"):
+            con.execute(_raw(rel))
+            con.execute(_stg(rel))
+    for velha in ("mart_rgf_pessoal", "mart_rgf_divida"):  # substituídas por mart_pessoal/mart_divida
+        con.execute(f"DROP TABLE IF EXISTS {velha}")
+    for s in MARTS_ANALITICOS + MARTS + VALIDACOES:
         con.execute(s)
+    ref = config.RAIZ / "reference" / "boletim_2025.csv"
+    if ref.exists():
+        for s in val_boletim(ref.as_posix()):
+            con.execute(s)
     con.execute("CHECKPOINT")
     print(con.sql("SELECT * FROM val_resumo").fetchall())
     con.close()
