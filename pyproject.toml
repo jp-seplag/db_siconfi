@@ -1,0 +1,13 @@
+[project]
+name = "db-siconfi"
+version = "0.1.0"
+description = "Extração e análise de RREO e RGF do SICONFI (União e UFs)"
+requires-python = ">=3.10"
+dependencies = ["requests", "duckdb"]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

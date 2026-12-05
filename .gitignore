@@ -1,17 +1,11 @@
-﻿# Dados gerados (recriáveis pelo pipeline)
-data/csv/
-data/*.rds
-data/*.duckdb
-data/*.duckdb.wal
+# Dados gerados (recriáveis pelo pipeline)
+data/
+logs/
+*.duckdb
+*.duckdb.wal
 
-# Power BI (binários pesados)
-*.pbix
-
-# RStudio
-.Rproj.user
-.Rhistory
-.RData
-
-# Relatórios internos
-/Relatório STN
-
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
